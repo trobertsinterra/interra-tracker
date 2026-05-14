@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interra — Stanbroke / Bello Poultry Import Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0d1117; color: #c9d1d9; font-family: 'DM Mono', 'Courier New', monospace; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #161b22; }
+  ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+  .tab-btn { background: none; border: none; cursor: pointer; padding: 10px 18px; font-family: inherit; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; border-bottom: 2px solid transparent; transition: all 0.15s; color: #6e7681; }
+  .tab-btn:hover { color: #c9d1d9; }
+  .tab-btn.active { color: #58a6ff; border-bottom-color: #58a6ff; }
+  .stat-card { background: #161b22; border: 1px solid #21262d; border-radius: 6px; padding: 16px 20px; }
+  .table-row { border-bottom: 1px solid #161b22; transition: background 0.1s; }
+  .table-row:hover { background: #161b22; }
+  .table-row.expandable { cursor: pointer; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 10px; letter-spacing: 0.06em; font-weight: 500; }
+  .badge-hold { background: #3d2a00; color: #e8a84a; }
+  .badge-disc { background: #3d0000; color: #ff6b6b; }
+  input[type=text], select { background: #161b22; border: 1px solid #30363d; color: #c9d1d9; border-radius: 4px; padding: 6px 10px; font-family: inherit; font-size: 12px; outline: none; }
+  input[type=text]:focus, select:focus { border-color: #58a6ff; }
+  .expand-row { background: #0d1117; border-bottom: 1px solid #21262d; }
+  .progress-bar { background: #21262d; border-radius: 2px; height: 4px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 2px; }
+  .loc-badge-li { background: #1a2d3d; color: #58a6ff; padding: 1px 6px; border-radius: 2px; font-size: 10px; }
+  .loc-badge-bk { background: #2d1a3d; color: #c084fc; padding: 1px 6px; border-radius: 2px; font-size: 10px; }
+  .loc-badge-un { background: #1e2228; color: #8b949e; padding: 1px 6px; border-radius: 2px; font-size: 10px; }
+  .login-input { background: #161b22; border: 1px solid #30363d; color: #c9d1d9; border-radius: 4px; padding: 12px 16px; font-family: inherit; font-size: 14px; outline: none; width: 100%; letter-spacing: 0.12em; text-transform: uppercase; }
+  .login-input:focus { border-color: #58a6ff; }
+  .login-input.error { border-color: #ff6b6b; }
+  .login-btn { background: #58a6ff; border: none; color: #0d1117; border-radius: 4px; padding: 12px 28px; font-family: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; width: 100%; margin-top: 10px; transition: background 0.15s; }
+  .login-btn:hover { background: #79b8ff; }
+  @keyframes shake {
+    0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)}
+  }
+  .shake { animation: shake 0.4s ease; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo } = React;
+
+const ROLES = {
+  "TRUENORTH26": { name: "Interra",   company: "Interra International", canSeeMargin: true  },
+  "STANBROKE26": { name: "Stanbroke", company: "Stanbroke",             canSeeMargin: false },
+};
+
+const CONTAINERS = [
+  { id: "C1", label: "Container #1", pos: "618410 / 618374", status: "delivered",  landDate: "2026-01-15" },
+  { id: "C2", label: "Container #2", pos: "618407 / 411",    status: "delivered",  landDate: "2026-02-16" },
+  { id: "C3", label: "Container #3", pos: "625578 / 595",    status: "delivered",  landDate: "2026-03-19" },
+  { id: "C4", label: "Container #4", pos: "625599 / 603",    status: "in-transit", landDate: "2026-05-23" },
+  { id: "C5", label: "Container #5", pos: "632026",          status: "pending",    landDate: "2026-07-20" },
+];
+
+const SKU_META = {
+  "80709":  { desc: "Tail IW/VAC GF",                         cat: "Grain Fed",    brand: "Lockyer Valley" },
+  "801608": { desc: "Tail IW/VAC GF 10mm (YP)",               cat: "Grass Fed",    brand: "Flinders" },
+  "801609": { desc: "Tail IW/VAC GF 10mm (YP Organic)",       cat: "Grain Fed",    brand: "Lockyer Valley" },
+  "80700":  { desc: "Tail IW/VAC GF 10mm Angus",              cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "661524": { desc: "Honey Comb Tripe",                        cat: "All",          brand: "Lockyer Valley" },
+  "661520": { desc: "Honey Comb Tripe",                        cat: "All",          brand: "Lockyer Valley" },
+  "82415":  { desc: "Angus Ribeye Lip On 50mm SB 2+",         cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "86080":  { desc: "Angus Bone In Ribeye SB 2+",             cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "81570":  { desc: "Angus Short Loin SB 2+",                 cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "86076":  { desc: "Angus Tomahawk 2+ (Pcs)",                cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "71464":  { desc: "Angus Striploin SB 2+",                  cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "82091":  { desc: "Angus Flap Meat SB 0-2",                 cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "888848": { desc: "Chuck Rib 4rib Bone In GrassFed",        cat: "Grass Fed",    brand: "Flinders" },
+  "86432":  { desc: "Chuck Rib 4rib Bone In SB 1",            cat: "Grain Fed",    brand: "Diamantina GF" },
+  "96423":  { desc: "Chuck Rib 4rib Bone In SB 2+",           cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "81935":  { desc: "Outside Skirt Membrane Rmvd GF",         cat: "Grass Fed",    brand: "Flinders" },
+  "81956":  { desc: "Outside Skirt Membrane Rmvd GrainFed",   cat: "Grain Fed",    brand: "Diamantina GF" },
+  "801512": { desc: "Outside Skirt Membrane Rmvd Angus",      cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "81921":  { desc: "Outside Skirt Membrane Rmvd Wagyu",      cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "999790": { desc: "Hanging Tender GrassFed",                cat: "Grass Fed",    brand: "Flinders" },
+  "801667": { desc: "Hanging Tender GrainFed",                cat: "Grain Fed",    brand: "Diamantina GF" },
+  "91833":  { desc: "Hanging Tender Angus",                   cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "81869":  { desc: "Hanging Tender Wagyu",                   cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "80941":  { desc: "Rump Cap Angus SB 2+",                   cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "91132":  { desc: "Rost Biff Angus SB 2+",                  cat: "Angus 120+",   brand: "Diamantina Angus" },
+  "880961": { desc: "Rump Cap Wagyu SB 6-7",                  cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "888286": { desc: "Rost Biff Wagyu SB 6-7",                 cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "880032": { desc: "Wagyu Top Side SB 6-7",                  cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "880033": { desc: "Wagyu Top Side SB 8-9",                  cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "883505": { desc: "Wagyu Brisket SB 6-7 Pt End Deckle Off", cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "883537": { desc: "Wagyu Brisket SB 8-9 Pt End Deckle Off", cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "882431": { desc: "Wagyu Lip On Ribeye SB 6-7",             cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "882432": { desc: "Wagyu Lip On Ribeye SB 8-9",             cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "886032": { desc: "Wagyu Bone In Ribeye SB 6-7",            cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "886033": { desc: "Wagyu Bone In Ribeye SB 8-9",            cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "800310": { desc: "Wagyu Short Loin SB 6-7",                cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "800311": { desc: "Wagyu Short Loin SB 8-9",                cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "886067": { desc: "Wagyu Tomahawk SB 6-7 (Pcs)",            cat: "Wagyu",        brand: "Diamantina Wagyu" },
+  "886068": { desc: "Wagyu Tomahawk SB 8-9",                  cat: "Wagyu",        brand: "Diamantina Wagyu" },
+};
+
+const RAW_LINES = [
+  { c:"C1", sku:"801609", casesIn:1,   lbsIn:27.14,    cfr:null,  del:null,  onHold:0,  holdReason:"", alloc:[{so:"252513",loc:"Brooklyn",cases:1,lbs:27.14,inv:false}]},
+  { c:"C1", sku:"80709",  casesIn:42,  lbsIn:1236.96,  cfr:null,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:42,lbs:1236.96,inv:true}]},
+  { c:"C1", sku:"801608", casesIn:15,  lbsIn:411.14,   cfr:null,  del:null,  onHold:1,  holdReason:"Ship Mark", alloc:[{so:"251008",loc:"Brooklyn",cases:14,lbs:383.6,inv:true},{so:"251008",loc:"Brooklyn",cases:1,lbs:27.54,inv:true}]},
+  { c:"C1", sku:"80700",  casesIn:90,  lbsIn:2364.83,  cfr:null,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:90,lbs:2364.83,inv:true}]},
+  { c:"C1", sku:"661524", casesIn:110, lbsIn:3637.59,  cfr:null,  del:4.25,  onHold:110,holdReason:"Edible Offal", alloc:[]},
+  { c:"C1", sku:"82415",  casesIn:37,  lbsIn:1639.1,   cfr:null,  del:13.25, onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:18,lbs:778.09,inv:true},{so:"251042",loc:"Long Island",cases:19,lbs:861.01,inv:false}]},
+  { c:"C1", sku:"86080",  casesIn:43,  lbsIn:1648.31,  cfr:null,  del:12.55, onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:22,lbs:826.28,inv:true},{so:"251042",loc:"Long Island",cases:21,lbs:822.03,inv:false}]},
+  { c:"C1", sku:"81570",  casesIn:18,  lbsIn:769.18,   cfr:null,  del:8.45,  onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:9,lbs:358.42,inv:true},{so:"252513",loc:"Long Island",cases:9,lbs:410.76,inv:false}]},
+  { c:"C1", sku:"86076",  casesIn:51,  lbsIn:1101.95,  cfr:null,  del:11.99, onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:25,lbs:545.64,inv:true},{so:"252513",loc:"Long Island",cases:26,lbs:556.29,inv:false}]},
+  { c:"C1", sku:"71464",  casesIn:55,  lbsIn:1989.53,  cfr:null,  del:9.99,  onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:28,lbs:1025.58,inv:true},{so:"251042",loc:"Long Island",cases:27,lbs:963.95,inv:false}]},
+  { c:"C1", sku:"82091",  casesIn:40,  lbsIn:1438.3,   cfr:null,  del:7.65,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:41,lbs:1473.66,inv:true,note:"Discrepancy: inbound 40, outbound 41"}]},
+  { c:"C1", sku:"888848", casesIn:8,   lbsIn:352.45,   cfr:null,  del:5.05,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:8,lbs:352.45,inv:true}]},
+  { c:"C1", sku:"86432",  casesIn:18,  lbsIn:632.98,   cfr:null,  del:5.3,   onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:18,lbs:632.98,inv:true}]},
+  { c:"C1", sku:"96423",  casesIn:46,  lbsIn:2196.53,  cfr:null,  del:6.0,   onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:46,lbs:2196.53,inv:true}]},
+  { c:"C1", sku:"81935",  casesIn:41,  lbsIn:847.46,   cfr:null,  del:7.05,  onHold:39, holdReason:"Ship Mark", alloc:[{so:"247003",loc:"Long Island",cases:2,lbs:42.99,inv:true}]},
+  { c:"C1", sku:"81956",  casesIn:25,  lbsIn:778.38,   cfr:null,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:25,lbs:778.38,inv:true}]},
+  { c:"C1", sku:"801512", casesIn:33,  lbsIn:614.03,   cfr:null,  del:7.75,  onHold:1,  holdReason:"Ship Mark", alloc:[{so:"247003",loc:"Long Island",cases:32,lbs:595.73,inv:true},{so:"251008",loc:"Brooklyn",cases:1,lbs:18.3,inv:true}]},
+  { c:"C1", sku:"81921",  casesIn:40,  lbsIn:772.36,   cfr:null,  del:15.5,  onHold:6,  holdReason:"Ship Mark", alloc:[{so:"251008",loc:"Brooklyn",cases:40,lbs:772.36,inv:true}]},
+  { c:"C1", sku:"999790", casesIn:27,  lbsIn:796.01,   cfr:null,  del:6.05,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:27,lbs:796.01,inv:true}]},
+  { c:"C1", sku:"801667", casesIn:20,  lbsIn:774.52,   cfr:null,  del:6.05,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:20,lbs:774.52,inv:true}]},
+  { c:"C1", sku:"91833",  casesIn:25,  lbsIn:685.39,   cfr:null,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:25,lbs:685.39,inv:true}]},
+  { c:"C1", sku:"81869",  casesIn:20,  lbsIn:453.13,   cfr:null,  del:9.99,  onHold:0,  holdReason:"", alloc:[{so:"247003",loc:"Long Island",cases:20,lbs:453.13,inv:true}]},
+  { c:"C1", sku:"80941",  casesIn:10,  lbsIn:417.74,   cfr:null,  del:6.4,   onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:10,lbs:417.73,inv:true}]},
+  { c:"C1", sku:"91132",  casesIn:18,  lbsIn:652.08,   cfr:null,  del:6.25,  onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:18,lbs:652.08,inv:true}]},
+  { c:"C1", sku:"880961", casesIn:19,  lbsIn:535.89,   cfr:null,  del:12.99, onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:19,lbs:535.89,inv:true}]},
+  { c:"C1", sku:"888286", casesIn:17,  lbsIn:722.14,   cfr:null,  del:9.89,  onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:17,lbs:722.14,inv:true}]},
+  { c:"C1", sku:"880032", casesIn:68,  lbsIn:3174.76,  cfr:null,  del:5.05,  onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:68,lbs:3174.76,inv:true}]},
+  { c:"C1", sku:"880033", casesIn:72,  lbsIn:3206.41,  cfr:null,  del:5.45,  onHold:1,  holdReason:"Ship Mark", alloc:[{so:"251008",loc:"Brooklyn",cases:71,lbs:3158.46,inv:true},{so:"251008",loc:"Brooklyn",cases:1,lbs:47.95,inv:true}]},
+  { c:"C1", sku:"883505", casesIn:82,  lbsIn:3642.4,   cfr:null,  del:6.25,  onHold:0,  holdReason:"", alloc:[{so:"251008",loc:"Brooklyn",cases:82,lbs:3642.4,inv:true}]},
+  { c:"C1", sku:"883537", casesIn:78,  lbsIn:3590.76,  cfr:null,  del:6.4,   onHold:3,  holdReason:"Ship Mark", alloc:[{so:"251008",loc:"Brooklyn",cases:75,lbs:3463.05,inv:true},{so:"251008",loc:"Brooklyn",cases:3,lbs:127.71,inv:true}]},
+  { c:"C1", sku:"882431", casesIn:14,  lbsIn:603.22,   cfr:null,  del:20.99, onHold:0,  holdReason:"", alloc:[{so:"251042",loc:"Long Island",cases:14,lbs:603.22,inv:false}]},
+  { c:"C1", sku:"882432", casesIn:41,  lbsIn:1661.36,  cfr:null,  del:22.5,  onHold:0,  holdReason:"", alloc:[{so:"251042",loc:"Long Island",cases:41,lbs:1661.36,inv:false}]},
+  { c:"C1", sku:"886032", casesIn:12,  lbsIn:347.8,    cfr:null,  del:18.99, onHold:0,  holdReason:"", alloc:[{so:"251042",loc:"Long Island",cases:12,lbs:347.8,inv:false}]},
+  { c:"C1", sku:"886033", casesIn:43,  lbsIn:1102.23,  cfr:null,  del:19.99, onHold:1,  holdReason:"Ship Mark", alloc:[{so:"251042",loc:"Long Island",cases:42,lbs:1079.06,inv:false},{so:"251008",loc:"Brooklyn",cases:1,lbs:23.17,inv:true}]},
+  { c:"C1", sku:"800310", casesIn:10,  lbsIn:281.62,   cfr:null,  del:17.5,  onHold:0,  holdReason:"", alloc:[{so:"252513",loc:"Long Island",cases:10,lbs:281.62,inv:false}]},
+  { c:"C1", sku:"800311", casesIn:19,  lbsIn:552.61,   cfr:null,  del:18.55, onHold:0,  holdReason:"", alloc:[{so:"252513",loc:"Long Island",cases:19,lbs:552.63,inv:false}]},
+  { c:"C1", sku:"886067", casesIn:10,  lbsIn:264.99,   cfr:null,  del:17.5,  onHold:0,  holdReason:"", alloc:[{so:"252513",loc:"Long Island",cases:10,lbs:264.99,inv:false}]},
+  { c:"C1", sku:"886068", casesIn:21,  lbsIn:573.95,   cfr:null,  del:18.55, onHold:0,  holdReason:"", alloc:[{so:"252513",loc:"Long Island",cases:21,lbs:573.96,inv:false}]},
+  { c:"C2", sku:"801609", casesIn:6,   lbsIn:126.28,   cfr:5.53,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:6,lbs:126.28,inv:true}]},
+  { c:"C2", sku:"801608", casesIn:26,  lbsIn:637.44,   cfr:5.53,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:26,lbs:637.44,inv:true}]},
+  { c:"C2", sku:"80709",  casesIn:114, lbsIn:3308.49,  cfr:5.53,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:114,lbs:3308.49,inv:true}]},
+  { c:"C2", sku:"80700",  casesIn:103, lbsIn:2632.09,  cfr:5.83,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:103,lbs:2632.09,inv:true}]},
+  { c:"C2", sku:"661524", casesIn:75,  lbsIn:2480.18,  cfr:3.29,  del:4.25,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:75,lbs:2480.18,inv:true}]},
+  { c:"C2", sku:"82415",  casesIn:39,  lbsIn:1680.06,  cfr:11.24, del:13.25, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:17,lbs:732.34,inv:false},{so:"247005",loc:"Long Island",cases:18,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:4,lbs:170.69,inv:false}]},
+  { c:"C2", sku:"86080",  casesIn:45,  lbsIn:1689.58,  cfr:10.47, del:12.55, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:10,lbs:375.45,inv:false},{so:"247005",loc:"Long Island",cases:14,lbs:null,inv:false},{so:"TBD",loc:"unassigned",cases:21,lbs:1314.13,inv:false}]},
+  { c:"C2", sku:"81570",  casesIn:27,  lbsIn:1122.89,  cfr:6.88,  del:8.45,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:18,lbs:748.6,inv:false},{so:"247005",loc:"Long Island",cases:9,lbs:null,inv:false}]},
+  { c:"C2", sku:"86076",  casesIn:51,  lbsIn:1103.09,  cfr:9.87,  del:11.99, onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:34,lbs:null,inv:false},{so:"TBD",loc:"unassigned",cases:17,lbs:1103.09,inv:false}]},
+  { c:"C2", sku:"71464",  casesIn:49,  lbsIn:1683.43,  cfr:8.28,  del:9.99,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:38,lbs:1305.53,inv:false},{so:"247005",loc:"Long Island",cases:11,lbs:null,inv:false}]},
+  { c:"C2", sku:"82091",  casesIn:40,  lbsIn:1459.45,  cfr:6.13,  del:7.65,  onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:40,lbs:null,inv:false}]},
+  { c:"C2", sku:"888848", casesIn:16,  lbsIn:696.21,   cfr:4.11,  del:5.05,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:16,lbs:696.21,inv:true}]},
+  { c:"C2", sku:"86432",  casesIn:15,  lbsIn:607.19,   cfr:4.33,  del:5.3,   onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:15,lbs:607.19,inv:true}]},
+  { c:"C2", sku:"96423",  casesIn:45,  lbsIn:2219.19,  cfr:4.93,  del:6.0,   onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:45,lbs:2219.19,inv:true}]},
+  { c:"C2", sku:"81935",  casesIn:5,   lbsIn:120.59,   cfr:5.68,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:5,lbs:120.59,inv:true}]},
+  { c:"C2", sku:"81956",  casesIn:44,  lbsIn:1133.83,  cfr:5.68,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:44,lbs:1133.83,inv:true}]},
+  { c:"C2", sku:"801512", casesIn:39,  lbsIn:761.34,   cfr:6.28,  del:7.75,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:39,lbs:761.34,inv:true}]},
+  { c:"C2", sku:"81921",  casesIn:40,  lbsIn:784.31,   cfr:12.87, del:15.5,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:40,lbs:784.31,inv:true}]},
+  { c:"C2", sku:"999790", casesIn:25,  lbsIn:770.44,   cfr:5.08,  del:6.05,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:25,lbs:770.44,inv:true}]},
+  { c:"C2", sku:"801667", casesIn:21,  lbsIn:820.4,    cfr:5.08,  del:6.05,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:21,lbs:820.4,inv:true}]},
+  { c:"C2", sku:"91833",  casesIn:16,  lbsIn:431.93,   cfr:5.97,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:16,lbs:431.93,inv:true}]},
+  { c:"C2", sku:"81869",  casesIn:17,  lbsIn:442.26,   cfr:8.58,  del:9.99,  onHold:0,  holdReason:"", alloc:[{so:"252440",loc:"Brooklyn",cases:17,lbs:442.26,inv:true}]},
+  { c:"C2", sku:"80941",  casesIn:5,   lbsIn:162.52,   cfr:5.08,  del:6.4,   onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:5,lbs:null,inv:false}]},
+  { c:"C2", sku:"91132",  casesIn:18,  lbsIn:701.06,   cfr:4.93,  del:6.25,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:10,lbs:529.3,inv:false},{so:"TBD",loc:"unassigned",cases:8,lbs:171.76,inv:false}]},
+  { c:"C2", sku:"880961", casesIn:8,   lbsIn:205.29,   cfr:10.64, del:12.99, onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:7,lbs:null,inv:false},{so:"TBD",loc:"unassigned",cases:1,lbs:205.29,inv:false}]},
+  { c:"C2", sku:"888286", casesIn:10,  lbsIn:529.24,   cfr:8.08,  del:9.89,  onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:10,lbs:null,inv:false}]},
+  { c:"C2", sku:"880032", casesIn:70,  lbsIn:3345.88,  cfr:4.04,  del:5.05,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:30,lbs:1433.96,inv:false},{so:"247005",loc:"Long Island",cases:35,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:5,lbs:224.9,inv:false}]},
+  { c:"C2", sku:"883505", casesIn:91,  lbsIn:3638.63,  cfr:5.01,  del:6.25,  onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:35,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:35,lbs:1400,inv:false},{so:"TBD",loc:"unassigned",cases:21,lbs:2238.63,inv:false}]},
+  { c:"C2", sku:"880033", casesIn:43,  lbsIn:2005.5,   cfr:4.34,  del:5.45,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:10,lbs:466.4,inv:false},{so:"247005",loc:"Long Island",cases:33,lbs:null,inv:false}]},
+  { c:"C2", sku:"883537", casesIn:21,  lbsIn:968.19,   cfr:5.23,  del:6.4,   onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:21,lbs:null,inv:false}]},
+  { c:"C2", sku:"882431", casesIn:45,  lbsIn:1683.19,  cfr:17.54, del:20.99, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:15,lbs:561.06,inv:false},{so:"247005",loc:"Long Island",cases:21,lbs:null,inv:false},{so:"TBD",loc:"unassigned",cases:9,lbs:1122.13,inv:false}]},
+  { c:"C2", sku:"882432", casesIn:43,  lbsIn:1667.85,  cfr:18.99, del:22.5,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:15,lbs:581.81,inv:false},{so:"247005",loc:"Long Island",cases:21,lbs:null,inv:false},{so:"TBD",loc:"unassigned",cases:7,lbs:1086.04,inv:false}]},
+  { c:"C2", sku:"886032", casesIn:41,  lbsIn:1104.84,  cfr:15.98, del:18.99, onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:21,lbs:null,inv:false},{so:"TBD",loc:"unassigned",cases:20,lbs:1104.84,inv:false}]},
+  { c:"C2", sku:"886033", casesIn:40,  lbsIn:1114.91,  cfr:16.83, del:19.99, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:20,lbs:557.46,inv:false},{so:"247005",loc:"Long Island",cases:20,lbs:null,inv:false}]},
+  { c:"C2", sku:"800310", casesIn:20,  lbsIn:560.59,   cfr:15.10, del:17.5,  onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:20,lbs:null,inv:false}]},
+  { c:"C2", sku:"800311", casesIn:19,  lbsIn:561.64,   cfr:16.02, del:18.55, onHold:0,  holdReason:"", alloc:[{so:"247005",loc:"Long Island",cases:19,lbs:null,inv:false}]},
+  { c:"C2", sku:"886067", casesIn:20,  lbsIn:557.72,   cfr:15.10, del:17.5,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:10,lbs:278.86,inv:false},{so:"247005",loc:"Long Island",cases:10,lbs:null,inv:false}]},
+  { c:"C2", sku:"886068", casesIn:19,  lbsIn:558.07,   cfr:16.02, del:18.55, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:19,lbs:558.07,inv:false}]},
+  { c:"C3", sku:"801608", casesIn:49,  lbsIn:1334.32,  cfr:5.98,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:49,lbs:1334.32,inv:false}]},
+  { c:"C3", sku:"80709",  casesIn:45,  lbsIn:1334.73,  cfr:3.44,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:45,lbs:1334.73,inv:false}]},
+  { c:"C3", sku:"80700",  casesIn:100, lbsIn:2658.85,  cfr:5.98,  del:6.95,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:50,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:50,lbs:1329.4,inv:false}]},
+  { c:"C3", sku:"661524", casesIn:2,   lbsIn:66.14,    cfr:3.44,  del:4.25,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:2,lbs:66.14,inv:false}]},
+  { c:"C3", sku:"82415",  casesIn:13,  lbsIn:564.76,   cfr:12.2,  del:13.25, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:13,lbs:564.76,inv:false}]},
+  { c:"C3", sku:"86080",  casesIn:9,   lbsIn:357.31,   cfr:11.45, del:12.55, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:9,lbs:357.31,inv:false}]},
+  { c:"C3", sku:"81570",  casesIn:16,  lbsIn:564.33,   cfr:7.55,  del:8.45,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:4,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:12,lbs:470.85,inv:false}]},
+  { c:"C3", sku:"86076",  casesIn:17,  lbsIn:402.04,   cfr:10.25, del:11.99, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:17,lbs:402.04,inv:false}]},
+  { c:"C3", sku:"71464",  casesIn:29,  lbsIn:1012.89,  cfr:8.83,  del:9.99,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:9,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:20,lbs:691.36,inv:false}]},
+  { c:"C3", sku:"82091",  casesIn:41,  lbsIn:1460.06,  cfr:6.5,   del:7.65,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:1,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:40,lbs:1441.72,inv:false}]},
+  { c:"C3", sku:"888848", casesIn:14,  lbsIn:601.16,   cfr:4.49,  del:5.05,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:7,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:7,lbs:300.58,inv:false}]},
+  { c:"C3", sku:"86432",  casesIn:12,  lbsIn:558.94,   cfr:4.86,  del:5.3,   onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:6,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:6,lbs:279.46,inv:false}]},
+  { c:"C3", sku:"96423",  casesIn:46,  lbsIn:2218.2,   cfr:5.45,  del:6.0,   onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:23,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:23,lbs:1109.07,inv:false}]},
+  { c:"C3", sku:"81935",  casesIn:16,  lbsIn:359.68,   cfr:5.78,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:8,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:8,lbs:179.83,inv:false}]},
+  { c:"C3", sku:"81956",  casesIn:26,  lbsIn:745.95,   cfr:5.78,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:13,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:13,lbs:372.97,inv:false}]},
+  { c:"C3", sku:"801512", casesIn:15,  lbsIn:380.43,   cfr:6.36,  del:7.75,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:8,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:7,lbs:177.53,inv:false}]},
+  { c:"C3", sku:"81921",  casesIn:32,  lbsIn:777.27,   cfr:12.99, del:15.5,  onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:16,lbs:388.65,inv:false},{so:"TBD",loc:"unassigned",cases:16,lbs:388.62,inv:false}]},
+  { c:"C3", sku:"999790", casesIn:24,  lbsIn:752.05,   cfr:5.5,   del:6.05,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:12,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:12,lbs:376.02,inv:false}]},
+  { c:"C3", sku:"801667", casesIn:19,  lbsIn:783.79,   cfr:5.5,   del:6.05,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:10,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:9,lbs:371.27,inv:false}]},
+  { c:"C3", sku:"91833",  casesIn:24,  lbsIn:688.63,   cfr:5.98,  del:7.05,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:12,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:12,lbs:344.31,inv:false}]},
+  { c:"C3", sku:"81869",  casesIn:16,  lbsIn:444.38,   cfr:8.58,  del:9.99,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:8,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:8,lbs:222.18,inv:false}]},
+  { c:"C3", sku:"80941",  casesIn:9,   lbsIn:350.32,   cfr:5.76,  del:6.4,   onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:2,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:7,lbs:175.16,inv:false}]},
+  { c:"C3", sku:"91132",  casesIn:26,  lbsIn:995.26,   cfr:5.28,  del:6.25,  onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:12,lbs:null,inv:false},{so:"TBD",loc:"unassigned",cases:14,lbs:995.26,inv:false}]},
+  { c:"C3", sku:"880961", casesIn:6,   lbsIn:199.03,   cfr:12.12, del:12.99, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:6,lbs:202.16,inv:false}]},
+  { c:"C3", sku:"888286", casesIn:15,  lbsIn:735.07,   cfr:9.13,  del:9.89,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:3,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:12,lbs:606.86,inv:false}]},
+  { c:"C3", sku:"880032", casesIn:68,  lbsIn:3305.98,  cfr:4.34,  del:5.05,  onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:30,lbs:1687.05,inv:false},{so:"TBD",loc:"unassigned",cases:38,lbs:1618.93,inv:false}]},
+  { c:"C3", sku:"880033", casesIn:73,  lbsIn:3326.29,  cfr:4.64,  del:5.45,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:2,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:35,lbs:1608.73,inv:false},{so:"TBD",loc:"unassigned",cases:36,lbs:1717.56,inv:false}]},
+  { c:"C3", sku:"883505", casesIn:61,  lbsIn:2865.26,  cfr:5.09,  del:6.25,  onHold:0,  holdReason:"", alloc:[{so:"TBD",loc:"unassigned",cases:61,lbs:2865.26,inv:false}]},
+  { c:"C3", sku:"883537", casesIn:48,  lbsIn:2217.52,  cfr:5.39,  del:6.4,   onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:14,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:34,lbs:1569.77,inv:false}]},
+  { c:"C3", sku:"882431", casesIn:39,  lbsIn:1661.93,  cfr:17.85, del:20.99, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:21,lbs:836.27,inv:false},{so:"TBD",loc:"unassigned",cases:18,lbs:825.66,inv:false}]},
+  { c:"C3", sku:"882432", casesIn:41,  lbsIn:1667.18,  cfr:18.99, del:22.5,  onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:21,lbs:833.76,inv:false},{so:"TBD",loc:"unassigned",cases:20,lbs:833.42,inv:false}]},
+  { c:"C3", sku:"886032", casesIn:42,  lbsIn:1084.02,  cfr:16.69, del:18.99, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:21,lbs:553.80,inv:false},{so:"TBD",loc:"unassigned",cases:21,lbs:530.22,inv:false}]},
+  { c:"C3", sku:"886033", casesIn:42,  lbsIn:1102.41,  cfr:17.89, del:19.99, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:1,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:20,lbs:540.80,inv:false},{so:"TBD",loc:"unassigned",cases:21,lbs:561.61,inv:false}]},
+  { c:"C3", sku:"800310", casesIn:21,  lbsIn:554.35,   cfr:15.12, del:17.5,  onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:1,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:20,lbs:543.86,inv:false}]},
+  { c:"C3", sku:"800311", casesIn:20,  lbsIn:545.06,   cfr:16.69, del:18.55, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:1,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:19,lbs:539.17,inv:false}]},
+  { c:"C3", sku:"886067", casesIn:20,  lbsIn:551.56,   cfr:15.12, del:17.5,  onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:10,lbs:277.32,inv:false},{so:"TBD",loc:"unassigned",cases:10,lbs:274.24,inv:false}]},
+  { c:"C3", sku:"886068", casesIn:19,  lbsIn:557.67,   cfr:16.01, del:18.55, onHold:0,  holdReason:"", alloc:[{so:"247004",loc:"Brooklyn",cases:10,lbs:null,inv:false},{so:"253395",loc:"Long Island",cases:9,lbs:264.26,inv:false}]},
+  { c:"C4", sku:"80709",  casesIn:333, lbsIn:9991.06,  cfr:5.69,  del:6.75,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"80700",  casesIn:104, lbsIn:2892.03,  cfr:5.98,  del:6.75,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"661520", casesIn:85,  lbsIn:2810.95,  cfr:3.44,  del:4.15,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"82415",  casesIn:8,   lbsIn:375.42,   cfr:12.2,  del:13.25, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"86080",  casesIn:9,   lbsIn:356.8,    cfr:11.45, del:12.55, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:4,lbs:135.49,inv:false}]},
+  { c:"C4", sku:"81570",  casesIn:4,   lbsIn:177.17,   cfr:7.55,  del:8.45,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"86076",  casesIn:10,  lbsIn:179.68,   cfr:10.25, del:11.45, onHold:0,  holdReason:"", alloc:[{so:"253395",loc:"Long Island",cases:10,lbs:null,inv:false}]},
+  { c:"C4", sku:"71464",  casesIn:7,   lbsIn:255.83,   cfr:8.83,  del:9.75,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"82091",  casesIn:16,  lbsIn:625.69,   cfr:6.5,   del:7.40,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"888848", casesIn:10,  lbsIn:435.74,   cfr:10.25, del:5.05,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"86432",  casesIn:15,  lbsIn:665.37,   cfr:4.86,  del:5.40,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"96423",  casesIn:43,  lbsIn:2177.33,  cfr:5.45,  del:6.05,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"81935",  casesIn:38,  lbsIn:781.75,   cfr:5.78,  del:6.65,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"81956",  casesIn:27,  lbsIn:792.85,   cfr:5.78,  del:6.65,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"801512", casesIn:14,  lbsIn:309.42,   cfr:6.36,  del:7.25,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"81921",  casesIn:36,  lbsIn:771.06,   cfr:12.99, del:null,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"999790", casesIn:26,  lbsIn:775.23,   cfr:5.5,   del:6.05,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"801667", casesIn:20,  lbsIn:743.93,   cfr:5.5,   del:6.05,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"91833",  casesIn:4,   lbsIn:104.1,    cfr:5.98,  del:6.75,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"81869",  casesIn:16,  lbsIn:448.01,   cfr:9.31,  del:9.99,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"91132",  casesIn:3,   lbsIn:98.66,    cfr:5.28,  del:6.15,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"888286", casesIn:13,  lbsIn:740.2,    cfr:9.13,  del:9.89,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"880032", casesIn:71,  lbsIn:3288.01,  cfr:4.34,  del:5.00,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"880033", casesIn:67,  lbsIn:3314.94,  cfr:4.64,  del:5.35,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"883505", casesIn:73,  lbsIn:3555.72,  cfr:5.09,  del:5.85,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"883537", casesIn:84,  lbsIn:3641.95,  cfr:5.39,  del:6.15,  onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"882431", casesIn:41,  lbsIn:1681.27,  cfr:17.85, del:19.50, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"882432", casesIn:42,  lbsIn:1667.69,  cfr:18.99, del:20.75, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"886032", casesIn:42,  lbsIn:1114.73,  cfr:16.69, del:18.15, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"886033", casesIn:46,  lbsIn:1104.57,  cfr:17.89, del:19.15, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"800310", casesIn:20,  lbsIn:555.15,   cfr:15.12, del:16.55, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"800311", casesIn:20,  lbsIn:569.32,   cfr:16.69, del:18.15, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"886067", casesIn:19,  lbsIn:556.66,   cfr:15.12, del:16.65, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"886068", casesIn:21,  lbsIn:562.88,   cfr:16.01, del:17.45, onHold:0,  holdReason:"", alloc:[]},
+  { c:"C4", sku:"80941",  casesIn:0,   lbsIn:826.73,   cfr:null,  del:6.40,  onHold:0,  holdReason:"", alloc:[]},
+];
+
+function fmt(n, decimals=2) {
+  if (n==null||isNaN(n)) return "—";
+  return n.toLocaleString("en-US",{minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+}
+function fmtDollar(n) {
+  if (n==null||isNaN(n)) return "—";
+  return "$"+fmt(n);
+}
+
+const ALL_TABS       = ["Overview","Inventory","Containers","Margin","Discrepancies"];
+const STANBROKE_TABS = ["Overview","Inventory","Containers","Discrepancies"];
+const CAT_COLORS = { "Wagyu":"#e8c97a","Angus 120+":"#7ab8e8","Grain Fed":"#a8d8a8","Grass Fed":"#c8e8b8","All":"#b0b8c8" };
+
+function LoginScreen({onLogin}) {
+  const [code,setCode]=useState("");
+  const [error,setError]=useState(false);
+  const [shake,setShake]=useState(false);
+  function attempt(){
+    const role=ROLES[code.trim().toUpperCase()];
+    if(role){onLogin(role);}
+    else{setError(true);setShake(true);setTimeout(()=>setShake(false),500);}
+  }
+  return (
+    <div style={{fontFamily:"'DM Mono','Courier New',monospace",background:"#0d1117",minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center"}}>
+      <div style={{width:360}}>
+        <div style={{textAlign:"center",marginBottom:36}}>
+          <div style={{fontFamily:"'Syne',sans-serif",fontSize:28,fontWeight:800,color:"#f0f6fc",letterSpacing:"-0.02em"}}>INTERRA</div>
+          <div style={{fontSize:10,color:"#6e7681",letterSpacing:"0.14em",textTransform:"uppercase",marginTop:6}}>Stanbroke · Bello Poultry · Import Tracker</div>
+        </div>
+        <div className={shake?"shake":""} style={{background:"#161b22",border:"1px solid #21262d",borderRadius:8,padding:28}}>
+          <div style={{fontSize:11,color:"#6e7681",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:14}}>Access Code</div>
+          <input className={`login-input${error?" error":""}`} type="password" placeholder="Enter your access code"
+            value={code} onChange={e=>{setCode(e.target.value);setError(false);}}
+            onKeyDown={e=>e.key==="Enter"&&attempt()} autoFocus/>
+          {error&&<div style={{fontSize:11,color:"#ff6b6b",marginTop:8}}>Invalid access code. Contact Interra for access.</div>}
+          <button className="login-btn" onClick={attempt}>Enter</button>
+        </div>
+        <div style={{fontSize:10,color:"#3d444d",textAlign:"center",marginTop:20}}>Confidential — Interra International</div>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [role,setRole]=useState(null);
+  const [tab,setTab]=useState("Overview");
+  const [filterCat,setFilterCat]=useState("All Categories");
+  const [search,setSearch]=useState("");
+  const [expandedSku,setExpandedSku]=useState(null);
+
+  if(!role) return <LoginScreen onLogin={r=>setRole(r)}/>;
+  const TABS=role.canSeeMargin?ALL_TABS:STANBROKE_TABS;
+
+  const inventoryBySku=useMemo(()=>{
+    const map={};
+    RAW_LINES.forEach(line=>{
+      const key=line.sku;
+      if(!map[key]){map[key]={sku:key,meta:SKU_META[key]||{desc:key,cat:"Unknown",brand:"—"},totalCasesIn:0,totalLbsIn:0,totalAllocCases:0,totalAllocLbs:0,totalInvoicedCases:0,totalOnHold:0,cfr:null,del:null,lines:[],discrepancy:false,holdReasons:[]};}
+      const e=map[key];
+      e.totalCasesIn+=line.casesIn||0; e.totalLbsIn+=line.lbsIn||0; e.totalOnHold+=line.onHold||0;
+      if(line.cfr&&!e.cfr)e.cfr=line.cfr;
+      if(line.del&&!e.del)e.del=line.del;
+      if(line.holdReason&&!e.holdReasons.includes(line.holdReason))e.holdReasons.push(line.holdReason);
+      let ac=0,al=0;
+      line.alloc.forEach(a=>{ac+=a.cases||0;al+=a.lbs||0;if(a.inv)e.totalInvoicedCases+=a.cases||0;});
+      e.totalAllocCases+=ac;e.totalAllocLbs+=al;
+      if(ac>(line.casesIn||0))e.discrepancy=true;
+      e.lines.push({...line,allocCases:ac,allocLbs:al});
+    });
+    return Object.values(map).map(e=>({...e,unallocCases:e.totalCasesIn-e.totalAllocCases,unallocLbs:e.totalLbsIn-e.totalAllocLbs,margin:(e.del&&e.cfr)?e.del-e.cfr:null}));
+  },[]);
+
+  const summary=useMemo(()=>{
+    const totalLbsIn=RAW_LINES.reduce((s,l)=>s+(l.lbsIn||0),0);
+    const totalCasesIn=RAW_LINES.reduce((s,l)=>s+(l.casesIn||0),0);
+    const totalAlloced=RAW_LINES.reduce((s,l)=>s+l.alloc.reduce((x,a)=>x+(a.cases||0),0),0);
+    const totalInvoiced=RAW_LINES.reduce((s,l)=>s+l.alloc.filter(a=>a.inv).reduce((x,a)=>x+(a.cases||0),0),0);
+    const totalOnHold=RAW_LINES.reduce((s,l)=>s+(l.onHold||0),0);
+    const discrepancies=inventoryBySku.filter(e=>e.discrepancy).length;
+    return{totalLbsIn,totalCasesIn,totalAlloced,totalInvoiced,totalOnHold,discrepancies};
+  },[inventoryBySku]);
+
+  const filteredInventory=useMemo(()=>inventoryBySku.filter(e=>{
+    if(filterCat!=="All Categories"&&e.meta.cat!==filterCat)return false;
+    if(search&&!e.meta.desc.toLowerCase().includes(search.toLowerCase())&&!e.sku.includes(search))return false;
+    return true;
+  }),[inventoryBySku,filterCat,search]);
+
+  const containerStats=useMemo(()=>CONTAINERS.map(cont=>{
+    const lines=RAW_LINES.filter(l=>l.c===cont.id);
+    const casesIn=lines.reduce((s,l)=>s+(l.casesIn||0),0);
+    const lbsIn=lines.reduce((s,l)=>s+(l.lbsIn||0),0);
+    const allocCases=lines.reduce((s,l)=>s+l.alloc.reduce((x,a)=>x+(a.cases||0),0),0);
+    const invCases=lines.reduce((s,l)=>s+l.alloc.filter(a=>a.inv).reduce((x,a)=>x+(a.cases||0),0),0);
+    const onHold=lines.reduce((s,l)=>s+(l.onHold||0),0);
+    const unalloc=casesIn-allocCases;
+    let grossMargin=0;
+    lines.forEach(l=>{if(l.del&&l.cfr)l.alloc.forEach(a=>{grossMargin+=(a.lbs||0)*(l.del-l.cfr);});});
+    return{...cont,casesIn,lbsIn,allocCases,invCases,onHold,unalloc,grossMargin};
+  }),[]);
+
+  const discrepancies=useMemo(()=>{
+    const list=[];
+    RAW_LINES.forEach(line=>{
+      const allocTotal=line.alloc.reduce((s,a)=>s+(a.cases||0),0);
+      if(Math.round(Math.abs(allocTotal-(line.casesIn||0)))>0){
+        list.push({container:line.c,sku:line.sku,desc:SKU_META[line.sku]?.desc||line.sku,casesIn:line.casesIn,casesOut:allocTotal,diff:allocTotal-(line.casesIn||0),holdReason:line.holdReason});
+      }
+    });
+    return list;
+  },[]);
+
+  const categories=["All Categories",...new Set(Object.values(SKU_META).map(m=>m.cat))];
+
+  return (
+    <div style={{fontFamily:"'DM Mono','Courier New',monospace",background:"#0d1117",minHeight:"100vh",color:"#c9d1d9"}}>
+      <div style={{borderBottom:"1px solid #21262d",padding:"20px 28px 0"}}>
+        <div style={{display:"flex",alignItems:"baseline",gap:16,marginBottom:16}}>
+          <div style={{fontFamily:"'Syne',sans-serif",fontSize:22,fontWeight:800,color:"#f0f6fc",letterSpacing:"-0.02em"}}>INTERRA</div>
+          <div style={{fontSize:11,color:"#6e7681",letterSpacing:"0.12em",textTransform:"uppercase"}}>Stanbroke · Bello Poultry · Import Tracker</div>
+          <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:16}}>
+            <div style={{fontSize:10,color:"#6e7681"}}>{new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</div>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <div style={{width:6,height:6,borderRadius:"50%",background:role.canSeeMargin?"#58a6ff":"#c084fc"}}/>
+              <span style={{fontSize:10,color:"#8b949e",letterSpacing:"0.08em"}}>{role.company}</span>
+              <button onClick={()=>setRole(null)} style={{background:"none",border:"1px solid #30363d",color:"#6e7681",borderRadius:3,padding:"2px 8px",fontSize:10,fontFamily:"inherit",cursor:"pointer"}}>Sign out</button>
+            </div>
+          </div>
+        </div>
+        <div style={{display:"flex",gap:2}}>
+          {TABS.map(t=><button key={t} className={`tab-btn ${tab===t?"active":""}`} onClick={()=>setTab(t)}>{t}</button>)}
+        </div>
+      </div>
+
+      <div style={{padding:"24px 28px"}}>
+
+        {tab==="Overview"&&(
+          <div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:12,marginBottom:28}}>
+              {[
+                {label:"Total Lbs Inbound",value:fmt(summary.totalLbsIn,0)+" lb",sub:`${CONTAINERS.length} containers`},
+                {label:"Total Cases In",value:fmt(summary.totalCasesIn,0),sub:"across all containers"},
+                {label:"Allocated",value:fmt(summary.totalAlloced,0)+" cs",sub:`${fmt((summary.totalAlloced/summary.totalCasesIn)*100,0)}% of inbound`},
+                {label:"Invoiced to Bello",value:fmt(summary.totalInvoiced,0)+" cs",sub:"cases billed"},
+                {label:"On Hold",value:fmt(summary.totalOnHold,0)+" cs",sub:"pending clearance",warn:summary.totalOnHold>0},
+                {label:"Discrepancies",value:summary.discrepancies,sub:"SKU count mismatches",warn:summary.discrepancies>0},
+              ].map(s=>(
+                <div key={s.label} className="stat-card" style={{borderColor:s.warn?"#3d2a00":"#21262d"}}>
+                  <div style={{fontSize:10,color:"#6e7681",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:8}}>{s.label}</div>
+                  <div style={{fontFamily:"'Syne',sans-serif",fontSize:26,fontWeight:700,color:s.warn?"#e8a84a":"#f0f6fc",lineHeight:1}}>{s.value}</div>
+                  <div style={{fontSize:10,color:"#6e7681",marginTop:6}}>{s.sub}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{marginBottom:24}}>
+              <div style={{fontSize:11,color:"#6e7681",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:12}}>Container Pipeline</div>
+              <div style={{display:"flex",flexDirection:"column",gap:10}}>
+                {containerStats.map(c=>{
+                  const pct=c.casesIn?(c.allocCases/c.casesIn)*100:0;
+                  const statusColor=c.status==="delivered"?"#56d364":c.status==="in-transit"?"#58a6ff":"#6e7681";
+                  return(
+                    <div key={c.id} style={{background:"#161b22",border:"1px solid #21262d",borderRadius:6,padding:"12px 16px"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:8}}>
+                        <div style={{fontFamily:"'Syne',sans-serif",fontWeight:700,fontSize:13,color:"#f0f6fc",width:100}}>{c.label}</div>
+                        <div style={{fontSize:10,color:"#6e7681"}}>PO: {c.pos}</div>
+                        <div style={{fontSize:10,color:"#6e7681"}}>ETA: {c.landDate}</div>
+                        <div style={{marginLeft:"auto",display:"flex",gap:20,fontSize:11}}>
+                          <span style={{color:"#8b949e"}}>{fmt(c.casesIn,0)} cs / {fmt(c.lbsIn,0)} lb</span>
+                          <span style={{color:"#58a6ff"}}>{fmt(c.allocCases,0)} alloc</span>
+                          {c.onHold>0&&<span style={{color:"#e8a84a"}}>{c.onHold} hold</span>}
+                          <span style={{color:statusColor,textTransform:"uppercase",fontSize:10,letterSpacing:"0.08em"}}>{c.status}</span>
+                        </div>
+                      </div>
+                      <div className="progress-bar"><div className="progress-fill" style={{width:`${Math.min(pct,100)}%`,background:pct>=100?"#56d364":pct>50?"#58a6ff":"#e8a84a"}}/></div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            {discrepancies.length>0&&(
+              <div style={{background:"#1a0a0a",border:"1px solid #3d0000",borderRadius:6,padding:"14px 18px"}}>
+                <div style={{fontSize:11,color:"#ff6b6b",textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:10}}>⚠ Active Discrepancies</div>
+                {discrepancies.map((d,i)=>(
+                  <div key={i} style={{display:"flex",gap:12,fontSize:11,marginBottom:4,color:"#c9d1d9"}}>
+                    <span style={{color:"#6e7681",width:30}}>{d.container}</span>
+                    <span style={{width:60,color:"#8b949e"}}>{d.sku}</span>
+                    <span style={{flex:1}}>{d.desc}</span>
+                    <span style={{color:"#ff6b6b"}}>in: {d.casesIn} / out: {d.casesOut} / Δ{d.diff>0?"+":""}{d.diff}</span>
+                    {d.holdReason&&<span style={{color:"#e8a84a"}}>{d.holdReason}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab==="Inventory"&&(
+          <div>
+            <div style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
+              <input type="text" placeholder="Search SKU or description…" value={search} onChange={e=>setSearch(e.target.value)} style={{width:240}}/>
+              <select value={filterCat} onChange={e=>setFilterCat(e.target.value)}>
+                {categories.map(c=><option key={c}>{c}</option>)}
+              </select>
+              <div style={{marginLeft:"auto",fontSize:11,color:"#6e7681",alignSelf:"center"}}>{filteredInventory.length} SKUs</div>
+            </div>
+            <div style={{background:"#161b22",border:"1px solid #21262d",borderRadius:6,overflow:"hidden"}}>
+              <div style={{display:"grid",gridTemplateColumns:"70px 1fr 80px 80px 80px 80px 80px 80px",gap:0,padding:"10px 14px",borderBottom:"1px solid #21262d",fontSize:10,color:"#6e7681",textTransform:"uppercase",letterSpacing:"0.08em"}}>
+                <span>SKU</span><span>Description</span><span style={{textAlign:"right"}}>Cases In</span><span style={{textAlign:"right"}}>Lbs In</span><span style={{textAlign:"right"}}>Allocated</span><span style={{textAlign:"right"}}>Invoiced</span><span style={{textAlign:"right"}}>Unalloc</span><span style={{textAlign:"right"}}>On Hold</span>
+              </div>
+              {filteredInventory.map(e=>{
+                const isExp=expandedSku===e.sku;
+                const catColor=CAT_COLORS[e.meta.cat]||"#8b949e";
+                return(
+                  <div key={e.sku}>
+                    <div className="table-row expandable" onClick={()=>setExpandedSku(isExp?null:e.sku)}
+                      style={{display:"grid",gridTemplateColumns:"70px 1fr 80px 80px 80px 80px 80px 80px",gap:0,padding:"9px 14px",alignItems:"center",fontSize:12}}>
+                      <span style={{color:"#58a6ff",fontWeight:500}}>{e.sku}</span>
+                      <span style={{display:"flex",alignItems:"center",gap:8}}>
+                        <span style={{width:6,height:6,borderRadius:"50%",background:catColor,flexShrink:0}}/>
+                        <span style={{color:"#e6edf3"}}>{e.meta.desc}</span>
+                        {e.discrepancy&&<span className="badge badge-disc">DISC</span>}
+                        {e.totalOnHold>0&&<span className="badge badge-hold">HOLD</span>}
+                      </span>
+                      <span style={{textAlign:"right",color:"#c9d1d9"}}>{fmt(e.totalCasesIn,0)}</span>
+                      <span style={{textAlign:"right",color:"#8b949e"}}>{fmt(e.totalLbsIn,0)}</span>
+                      <span style={{textAlign:"right",color:"#58a6ff"}}>{fmt(e.totalAllocCases,0)}</span>
+                      <span style={{textAlign:"right",color:"#56d364"}}>{fmt(e.totalInvoicedCases,0)}</span>
+                      <span style={{textAlign:"right",color:e.unallocCases>0?"#e8a84a":"#56d364"}}>{fmt(e.unallocCases,0)}</span>
+                      <span style={{textAlign:"right",color:e.totalOnHold>0?"#e8a84a":"#6e7681"}}>{fmt(e.totalOnHold,0)}</span>
+                    </div>
+                    {isExp&&(
+                      <div className="expand-row" style={{padding:"12px 14px 12px 48px"}}>
+                        <div style={{display:"flex",gap:24,marginBottom:10,fontSize:11}}>
+                          <span style={{color:"#6e7681"}}>Brand: <span style={{color:"#c9d1d9"}}>{e.meta.brand}</span></span>
+                          <span style={{color:"#6e7681"}}>Category: <span style={{color:catColor}}>{e.meta.cat}</span></span>
+                          {e.cfr&&<span style={{color:"#6e7681"}}>CFR: <span style={{color:"#c9d1d9"}}>{fmtDollar(e.cfr)}/lb</span></span>}
+                          {e.del&&<span style={{color:"#6e7681"}}>Delivered: <span style={{color:"#c9d1d9"}}>{fmtDollar(e.del)}/lb</span></span>}
+                          {e.margin!=null&&role.canSeeMargin&&<span style={{color:"#6e7681"}}>Margin: <span style={{color:e.margin>0?"#56d364":"#ff6b6b"}}>{fmtDollar(e.margin)}/lb</span></span>}
+                          {e.holdReasons.length>0&&<span style={{color:"#e8a84a"}}>Hold: {e.holdReasons.join(", ")}</span>}
+                        </div>
+                        <div style={{fontSize:10,color:"#6e7681",marginBottom:6,textTransform:"uppercase",letterSpacing:"0.08em"}}>Allocations by container</div>
+                        {e.lines.map((line,li)=>(
+                          <div key={li} style={{marginBottom:8}}>
+                            <div style={{fontSize:11,color:"#8b949e",marginBottom:3}}>
+                              {line.c} — {line.casesIn} cs / {fmt(line.lbsIn)} lb inbound
+                              {line.onHold>0&&<span style={{color:"#e8a84a",marginLeft:8}}>({line.onHold} on hold: {line.holdReason})</span>}
+                            </div>
+                            {line.alloc.map((a,ai)=>(
+                              <div key={ai} style={{display:"flex",gap:10,fontSize:11,paddingLeft:12,marginBottom:2,color:"#c9d1d9"}}>
+                                <span>{a.loc==="Long Island"?<span className="loc-badge-li">LI</span>:a.loc==="Brooklyn"?<span className="loc-badge-bk">BK</span>:<span className="loc-badge-un">—</span>}</span>
+                                <span style={{color:"#6e7681"}}>SO: {a.so}</span>
+                                <span>{a.cases} cs{a.lbs?` / ${fmt(a.lbs)} lb`:""}</span>
+                                <span>{a.inv?<span style={{color:"#56d364",fontSize:10}}>✓ INVOICED</span>:<span style={{color:"#8b949e",fontSize:10}}>pending</span>}</span>
+                                {a.note&&<span style={{color:"#ff6b6b",fontSize:10}}>{a.note}</span>}
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tab==="Containers"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:16}}>
+            {containerStats.map(c=>{
+              const lines=RAW_LINES.filter(l=>l.c===c.id);
+              const pct=c.casesIn?(c.allocCases/c.casesIn)*100:0;
+              const statusColor=c.status==="delivered"?"#56d364":c.status==="in-transit"?"#58a6ff":"#6e7681";
+              const byDelivery={};
+              lines.forEach(l=>l.alloc.forEach(a=>{
+                const key=a.so+" — "+a.loc;
+                if(!byDelivery[key])byDelivery[key]={so:a.so,loc:a.loc,cases:0,lbs:0,inv:a.inv};
+                byDelivery[key].cases+=a.cases||0;
+                byDelivery[key].lbs+=a.lbs||0;
+              }));
+              return(
+                <div key={c.id} style={{background:"#161b22",border:"1px solid #21262d",borderRadius:8}}>
+                  <div style={{padding:"14px 18px",borderBottom:"1px solid #21262d",display:"flex",alignItems:"center",gap:16}}>
+                    <div style={{fontFamily:"'Syne',sans-serif",fontWeight:800,fontSize:16,color:"#f0f6fc"}}>{c.label}</div>
+                    <div style={{fontSize:10,color:"#6e7681"}}>{c.pos}</div>
+                    <div style={{fontSize:10,color:statusColor,textTransform:"uppercase",letterSpacing:"0.1em"}}>{c.status}</div>
+                    <div style={{marginLeft:"auto",display:"flex",gap:20,fontSize:12}}>
+                      <span>{fmt(c.casesIn,0)} cs</span>
+                      <span style={{color:"#6e7681"}}>{fmt(c.lbsIn,0)} lb</span>
+                      <span style={{color:"#58a6ff"}}>{fmt(c.allocCases,0)} alloc</span>
+                      {c.onHold>0&&<span style={{color:"#e8a84a"}}>{c.onHold} hold</span>}
+                      {c.grossMargin>0&&role.canSeeMargin&&<span style={{color:"#56d364"}}>~{fmtDollar(c.grossMargin)} margin</span>}
+                    </div>
+                  </div>
+                  <div style={{padding:"12px 18px"}}>
+                    <div className="progress-bar" style={{marginBottom:12}}><div className="progress-fill" style={{width:`${Math.min(pct,100)}%`,background:"#58a6ff"}}/></div>
+                    <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+                      {Object.values(byDelivery).map((d,i)=>(
+                        <div key={i} style={{background:"#0d1117",border:"1px solid #30363d",borderRadius:4,padding:"8px 12px",fontSize:11}}>
+                          <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:4}}>
+                            {d.loc==="Long Island"?<span className="loc-badge-li">LI</span>:d.loc==="Brooklyn"?<span className="loc-badge-bk">BK</span>:<span className="loc-badge-un">TBD</span>}
+                            <span style={{color:"#8b949e"}}>SO {d.so}</span>
+                          </div>
+                          <div style={{color:"#c9d1d9"}}>{fmt(d.cases,0)} cs / {fmt(d.lbs,0)} lb</div>
+                          <div style={{marginTop:4}}>{d.inv?<span style={{color:"#56d364",fontSize:10}}>✓ Invoiced</span>:<span style={{color:"#8b949e",fontSize:10}}>Not invoiced</span>}</div>
+                        </div>
+                      ))}
+                      {Object.keys(byDelivery).length===0&&<div style={{color:"#6e7681",fontSize:12}}>No allocations yet</div>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {tab==="Margin"&&(
+          <div>
+            <div style={{fontSize:11,color:"#6e7681",marginBottom:16}}>Margin = Delivered Price minus CFR Price, per lb. Only SKUs with both prices shown.</div>
+            <div style={{background:"#161b22",border:"1px solid #21262d",borderRadius:6,overflow:"hidden"}}>
+              <div style={{display:"grid",gridTemplateColumns:"70px 1fr 90px 90px 90px 90px",padding:"10px 14px",borderBottom:"1px solid #21262d",fontSize:10,color:"#6e7681",textTransform:"uppercase",letterSpacing:"0.08em"}}>
+                <span>SKU</span><span>Description</span><span style={{textAlign:"right"}}>CFR/lb</span><span style={{textAlign:"right"}}>Del/lb</span><span style={{textAlign:"right"}}>Margin/lb</span><span style={{textAlign:"right"}}>Margin %</span>
+              </div>
+              {inventoryBySku.filter(e=>e.cfr&&e.del).sort((a,b)=>(b.margin||0)-(a.margin||0)).map(e=>{
+                const pct=e.cfr?((e.margin||0)/e.cfr)*100:0;
+                return(
+                  <div key={e.sku} className="table-row" style={{display:"grid",gridTemplateColumns:"70px 1fr 90px 90px 90px 90px",padding:"9px 14px",fontSize:12,alignItems:"center"}}>
+                    <span style={{color:"#58a6ff"}}>{e.sku}</span>
+                    <span style={{color:"#e6edf3"}}>{e.meta.desc}</span>
+                    <span style={{textAlign:"right",color:"#8b949e"}}>{fmtDollar(e.cfr)}</span>
+                    <span style={{textAlign:"right",color:"#c9d1d9"}}>{fmtDollar(e.del)}</span>
+                    <span style={{textAlign:"right",color:(e.margin||0)>2?"#56d364":(e.margin||0)>0?"#e8a84a":"#ff6b6b",fontWeight:500}}>{fmtDollar(e.margin)}</span>
+                    <span style={{textAlign:"right",color:"#6e7681"}}>{fmt(pct,1)}%</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tab==="Discrepancies"&&(
+          <div>
+            <div style={{fontSize:11,color:"#6e7681",marginBottom:16}}>Cases where allocated totals do not match inbound counts. Includes holds, ship mark items, and data mismatches.</div>
+            {discrepancies.length===0?(
+              <div style={{color:"#56d364",fontSize:14,padding:20}}>✓ No discrepancies found.</div>
+            ):(
+              <div style={{background:"#161b22",border:"1px solid #21262d",borderRadius:6,overflow:"hidden"}}>
+                <div style={{display:"grid",gridTemplateColumns:"50px 70px 1fr 80px 80px 80px 1fr",padding:"10px 14px",borderBottom:"1px solid #21262d",fontSize:10,color:"#6e7681",textTransform:"uppercase",letterSpacing:"0.08em"}}>
+                  <span>Cont</span><span>SKU</span><span>Description</span><span style={{textAlign:"right"}}>In</span><span style={{textAlign:"right"}}>Out</span><span style={{textAlign:"right"}}>Δ</span><span>Notes</span>
+                </div>
+                {discrepancies.map((d,i)=>(
+                  <div key={i} className="table-row" style={{display:"grid",gridTemplateColumns:"50px 70px 1fr 80px 80px 80px 1fr",padding:"9px 14px",fontSize:12,alignItems:"center"}}>
+                    <span style={{color:"#6e7681"}}>{d.container}</span>
+                    <span style={{color:"#58a6ff"}}>{d.sku}</span>
+                    <span style={{color:"#e6edf3"}}>{d.desc}</span>
+                    <span style={{textAlign:"right",color:"#c9d1d9"}}>{d.casesIn}</span>
+                    <span style={{textAlign:"right",color:"#c9d1d9"}}>{d.casesOut}</span>
+                    <span style={{textAlign:"right",color:d.diff>0?"#ff6b6b":"#e8a84a",fontWeight:600}}>{d.diff>0?"+":""}{d.diff}</span>
+                    <span style={{color:"#8b949e",fontSize:11}}>{d.holdReason||"—"}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
